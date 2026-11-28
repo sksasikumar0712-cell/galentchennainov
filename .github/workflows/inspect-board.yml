@@ -1,0 +1,33 @@
+name: Inspect public Galent job board
+on:
+  push:
+    paths:
+      - '.github/workflows/inspect-board.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install chromium
+      - name: Read public listings without submitting forms
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({headless:true});
+          const page=await browser.newPage();
+          await page.goto('https://jobs.galent.com/apply/job/listing?embed=true&id=2251',{waitUntil:'domcontentloaded',timeout:45000});
+          await page.waitForTimeout(8000);
+          for(const frame of page.frames()){
+            console.log('FRAME',frame.url());
+            console.log((await frame.locator('body').innerText()).slice(0,30000));
+            console.log(JSON.stringify(await frame.locator('a,button,[role=button]').evaluateAll(es=>es.map(e=>({text:e.innerText,href:e.href||null,outer:e.outerHTML.slice(0,500)})))).slice(0,35000));
+          }
+          await browser.close();
+          JS
