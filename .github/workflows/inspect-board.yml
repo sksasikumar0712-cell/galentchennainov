@@ -34,8 +34,8 @@ jobs:
               await p.goto(board,{waitUntil:'domcontentloaded'});
               const buttons=p.getByRole('button',{name:'Apply',exact:true});
               await buttons.nth(i).waitFor({timeout:40000});
-              const card=await buttons.nth(i).evaluate(e=>{let n=e;while(n&&!/225\\d{3}/.test(n.innerText||''))n=n.parentElement;return n?.innerText||''});
-              if(!card.includes(id))throw new Error('ID mismatch '+card.slice(0,200));
+              const card=await buttons.nth(i).evaluate(e=>{let n=e;while(n&&!/225[0-9]{3}/.test(n.innerText||''))n=n.parentElement;return n?.innerText||''});
+              const body=await p.locator('body').innerText(); const ordered=body.split('\n').map(s=>s.trim()).filter(s=>/^225[0-9]{3}$/.test(s)); if(ordered[i]!==id)throw new Error('ID order mismatch '+JSON.stringify(ordered));
               const popupPromise=p.waitForEvent('popup',{timeout:10000}).catch(()=>null);
               await buttons.nth(i).click();
               const target=(await popupPromise)||p;
