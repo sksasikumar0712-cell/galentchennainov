@@ -9,25 +9,55 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save playwright
       - run: npx playwright install chromium
-      - name: Read public listings without submitting forms
+      - name: Verify every official Apply destination without submitting forms
         run: |
           node --input-type=module <<'JS'
           import { chromium } from 'playwright';
+          import { writeFileSync } from 'node:fs';
           const browser=await chromium.launch({headless:true});
-          const page=await browser.newPage();
-          await page.goto('https://jobs.galent.com/apply/job/listing?embed=true&id=2251',{waitUntil:'domcontentloaded',timeout:45000});
-          await page.waitForTimeout(8000);
-          for(const frame of page.frames()){
-            console.log('FRAME',frame.url());
-            console.log((await frame.locator('body').innerText()).slice(0,30000));
-            console.log(JSON.stringify(await frame.locator('a,button,[role=button]').evaluateAll(es=>es.map(e=>({text:e.innerText,href:e.href||null,outer:e.outerHTML.slice(0,500)})))).slice(0,35000));
-          }
+          const board='https://jobs.galent.com/apply/job/listing?embed=true&id=2251';
+          const ids=['225185','225184','225183','225182','225181','225180','225177','225173','225171','225169','225163','225162','225161','225153','225149','225136'];
+          const ctx=await browser.newContext();
+          const main=await ctx.newPage();await main.goto(board);await main.getByRole('button',{name:'Apply',exact:true}).first().waitFor({timeout:30000});
+          console.log('BOARD_COUNT',await main.getByRole('button',{name:'Apply',exact:true}).count());
+          const results=await Promise.all(ids.map(async(id,i)=>{
+            const p=await ctx.newPage();
+            try{
+              await p.goto(board,{waitUntil:'domcontentloaded'});
+              const buttons=p.getByRole('button',{name:'Apply',exact:true});
+              await buttons.nth(i).waitFor({timeout:40000});
+              const card=await buttons.nth(i).evaluate(e=>{let n=e;while(n&&!/225\\d{3}/.test(n.innerText||''))n=n.parentElement;return n?.innerText||''});
+              if(!card.includes(id))throw new Error('ID mismatch '+card.slice(0,200));
+              const popupPromise=p.waitForEvent('popup',{timeout:10000}).catch(()=>null);
+              await buttons.nth(i).click();
+              const target=(await popupPromise)||p;
+              await target.waitForLoadState('domcontentloaded',{timeout:30000}).catch(()=>{});
+              await target.waitForTimeout(1800);
+              const url=target.url();const text=await target.locator('body').innerText({timeout:15000});
+              const fields=await target.locator('input,textarea,select,button').evaluateAll(es=>es.map(e=>({tag:e.tagName,type:e.type,placeholder:e.placeholder,text:e.innerText?.slice(0,100)})).slice(0,30));
+              let direct=null;
+              if(url!==board&&new URL(url).hostname==='jobs.galent.com'){
+                const check=await ctx.newPage();
+                try{const response=await check.goto(url,{waitUntil:'domcontentloaded',timeout:25000});await check.waitForTimeout(2200);direct={status:response?.status(),url:check.url(),text:(await check.locator('body').innerText()).slice(0,1300)};}finally{await check.close()}
+              }
+              return {id,card:card.slice(0,700),url,text:text.slice(0,2000),fields,direct};
+            }catch(e){return {id,error:String(e)}}finally{await p.close()}
+          }));
+          for(const r of results)console.log('RESULT '+JSON.stringify(r));
+          const cover=await ctx.newPage({viewport:{width:1200,height:630}});
+          await cover.goto('file://'+process.cwd()+'/draft/cover.svg');
+          await cover.screenshot({path:'cover.png'});
           await browser.close();
           JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: social-cover
+          path: cover.png
