@@ -53,7 +53,7 @@ jobs:
           }));
           for(const r of results)console.log('RESULT '+JSON.stringify(r));
           const cover=await ctx.newPage({viewport:{width:1200,height:630}});
-          await cover.goto('file://'+process.cwd()+'/draft/cover.svg');
+          await cover.goto('file://'+process.cwd()+'/cover.svg');
           await cover.screenshot({path:'cover.png'});
           await browser.close();
           JS

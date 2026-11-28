@@ -2,7 +2,9 @@ name: Test static directory
 on:
   push:
     paths:
-      - 'draft/**'
+      - 'index.html'
+      - 'jobs.js'
+      - 'cover.svg'
       - '.github/workflows/test-directory.yml'
   workflow_dispatch:
 permissions:
@@ -27,7 +29,7 @@ jobs:
           for(const width of [390,1280]){
             const page=await browser.newPage({viewport:{width,height:844}});
             const errors=[];page.on('pageerror',e=>errors.push(String(e)));
-            await page.goto('file://'+process.cwd()+'/draft/index.html');
+            await page.goto('file://'+process.cwd()+'/index.html');
             const result=await page.evaluate(()=>({status:window.GALENT_JOBS.status,total:document.querySelector('#total').textContent,cards:document.querySelectorAll('.job').length,overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelector('#count').textContent}));
             if(result.overflow||errors.length)throw Error(JSON.stringify({result,errors}));
             if(result.status==='verified'){
@@ -36,6 +38,14 @@ jobs:
               if(await page.locator('.job').count()!==1)throw Error('Search failed');
               await page.locator('#reset').click();
               if(await page.locator('.job').count()!==16)throw Error('Reset failed');
+              await page.locator('#location').selectOption('Chennai');
+              if(await page.locator('.job').count()!==14)throw Error('Chennai filter failed');
+              await page.locator('#location').selectOption('Bangalore Rural');
+              if(await page.locator('.job').count()!==3)throw Error('Multi-city filter failed');
+              await page.locator('#reset').click();
+              await page.locator('#category').selectOption('Product');
+              if(await page.locator('.job').count()!==2)throw Error('Category filter failed');
+              await page.locator('#reset').click();
               const hrefs=await page.locator('.job a').evaluateAll(es=>es.map(e=>e.href));
               if(new Set(hrefs).size!==16)throw Error('Duplicate application link');
             }else if(result.cards!==0||result.total!=='—')throw Error('Draft verification gate failed');
@@ -43,8 +53,8 @@ jobs:
             await page.close();
           }
           const cover=await browser.newPage({viewport:{width:1200,height:630}});
-          await cover.goto('file://'+process.cwd()+'/draft/cover.svg');
+          await cover.goto('file://'+process.cwd()+'/cover.svg');
           await cover.screenshot({path:'cover.png'});
-          console.log('COVER_BASE64 '+readFileSync('cover.png').toString('base64'));
+          console.log('Cover rendered at 1200 x 630');
           await browser.close();
           JS
