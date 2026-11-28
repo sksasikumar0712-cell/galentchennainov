@@ -1,0 +1,50 @@
+name: Test static directory
+on:
+  push:
+    paths:
+      - 'draft/**'
+      - '.github/workflows/test-directory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install chromium
+      - name: Test mobile and desktop and generate cover
+        run: |
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          import { readFileSync } from 'node:fs';
+          const browser=await chromium.launch();
+          for(const width of [390,1280]){
+            const page=await browser.newPage({viewport:{width,height:844}});
+            const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+            await page.goto('file://'+process.cwd()+'/draft/index.html');
+            const result=await page.evaluate(()=>({status:window.GALENT_JOBS.status,total:document.querySelector('#total').textContent,cards:document.querySelectorAll('.job').length,overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelector('#count').textContent}));
+            if(result.overflow||errors.length)throw Error(JSON.stringify({result,errors}));
+            if(result.status==='verified'){
+              if(result.cards!==16||result.total!=='16')throw Error('Count mismatch');
+              await page.locator('#search').fill('Product Analyst');
+              if(await page.locator('.job').count()!==1)throw Error('Search failed');
+              await page.locator('#reset').click();
+              if(await page.locator('.job').count()!==16)throw Error('Reset failed');
+              const hrefs=await page.locator('.job a').evaluateAll(es=>es.map(e=>e.href));
+              if(new Set(hrefs).size!==16)throw Error('Duplicate application link');
+            }else if(result.cards!==0||result.total!=='—')throw Error('Draft verification gate failed');
+            console.log('UI_TEST '+JSON.stringify({width,...result}));
+            await page.close();
+          }
+          const cover=await browser.newPage({viewport:{width:1200,height:630}});
+          await cover.goto('file://'+process.cwd()+'/draft/cover.svg');
+          await cover.screenshot({path:'cover.png'});
+          console.log('COVER_BASE64 '+readFileSync('cover.png').toString('base64'));
+          await browser.close();
+          JS
